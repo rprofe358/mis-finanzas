@@ -101,8 +101,9 @@ h2{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
     <button class="btn" data-act="tx" data-dir="out"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Gasto</button>
     <button class="btn" data-act="tx" data-dir="in"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Ingreso</button>
   </div>
-  <div class="sec"><h2>Mis tarjetas</h2><button class="link" data-go="tarjetas">Ver todas</button></div>
-  <div class="cards" id="homeCards"></div>
+  <div class="sec"><h2>Mis tarjetas</h2><button class="link" data-act="stack" data-st="home" id="stb-home">Ver todas</button></div>
+  <div class="stack" id="homeCards" data-st="home"></div>
+  <p class="note sthint" id="sth-home"></p>
   <div class="panel" style="margin-top:10px">
     <div class="spend"><div><div class="lab" id="mLabel">Gastos del mes</div><div class="num" style="font-size:24px;font-weight:600" id="mOut"></div></div><span class="chg num" id="mChg"></span></div>
     <div class="seg" id="segBar"></div>
@@ -164,7 +165,10 @@ h2{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
 <section id="v-tarjetas" class="view" hidden>
   <h1>Tarjetas</h1>
   <div class="lab" id="cardSub"></div>
-  <div class="cards" id="wallet" style="margin-top:16px"></div>
+  <div class="acts"><button class="btn pri" data-act="card">+ Agregar tarjeta</button></div>
+  <div class="sec" style="margin-top:4px"><h2>Billetera</h2><button class="link" data-act="stack" data-st="wallet" id="stb-wallet">Ver todas</button></div>
+  <div class="stack" id="wallet" data-st="wallet"></div>
+  <p class="note sthint" id="sth-wallet"></p>
   <div class="list" id="cardList" style="margin-top:8px"></div>
   <p class="note">Solo se guardan los últimos 4 dígitos. Nunca escribas aquí el número completo, la fecha de vencimiento ni el CVV.</p>
 </section>
@@ -248,6 +252,13 @@ h2{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
 .row:active{background:rgba(255,255,255,.04)}
 .new{animation:flash 1.6s ease-out}
 .cp.ok{animation:ring .6s ease-out}
+.stack{position:relative;max-width:440px;margin:4px auto 0;transition:height .6s cubic-bezier(.3,1.15,.5,1)}
+.stack .cc{position:absolute;top:0;left:0;width:100%;aspect-ratio:auto;transform-origin:50% 0;transition:transform .6s cubic-bezier(.3,1.25,.5,1),opacity .35s,box-shadow .3s}
+.stack:not(.open):not(.one) .cc:not(:first-child){box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 -2px 12px rgba(0,0,0,.35)}
+.stack:not(.open):not(.one){cursor:pointer}
+.st .stack .cc{animation-fill-mode:backwards}
+.stack .cc.add{position:relative;height:auto!important;min-height:120px;transform:none!important}
+.sthint{text-align:center;margin:10px 0 0;min-height:1em}
 .tabs .ind{position:absolute;top:6px;left:0;width:52px;height:46px;border-radius:999px;background:var(--lime);transition:transform .5s var(--spring);box-shadow:0 4px 14px rgba(212,245,60,.35)}
 .tab{position:relative;z-index:1}
 .tab[aria-current=page]{background:none!important}
@@ -374,14 +385,30 @@ async function initSync(){try{if(!window.claude||!window.claude.use)return;
 const ICO={a:'<svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/></svg>',c:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>',copy:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg>',edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',eye:'<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',eyeOff:'<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'};
 const ACCI={Ahorros:'#2ee59d',Corriente:'#28c7fa',Billetera:'#ff7ab6',Efectivo:'#ffd23f','Inversión':'#d4f53c',Otra:'#94a3b8'};
 const txRow=(t,i=0)=>`<button class="row${t.id===flashId?' new':''}" style="--i:${Math.min(i,10)}" data-tx="${esc(t.id)}"><span class="ico" style="background:${catC(t.cat)}">${esc((t.desc||'?').trim().charAt(0).toUpperCase())}</span><span class="mid"><b>${esc(t.desc)}</b><small>${esc(t.cat)}${t.src?' · '+esc(srcName(t.src)):''}</small></span><span class="val num ${t.dir}">${t.dir==='in'?'+':'−'}${S.settings.hide?'••••':money(t.amount,curOf(t))}<small>${fdate(t.date)}</small></span></button>`;
-const ccHTML=(c,i=0)=>{const dark=lum(c.color)<.55,ink=dark?'#fff':'#11140b';const cr=c.kind==='Crédito';const avail=cr?c.limit-c.used:c.balance;const pct=cr&&c.limit?Math.min(100,c.used/c.limit*100):0;
- return`<button class="cc" data-card="${esc(c.id)}" style="--i:${i};background:${esc(c.color)};color:${ink}"><div class="r1"><span>${esc(c.bank||c.name)}</span><span class="kind">${esc(c.kind)}</span></div><div><div class="sub">${cr?'Disponible':'Saldo'}</div><div class="amt num">${fmt(avail,curOf(c))}</div>${cr?`<div class="sub num">Usado ${fmt(c.used,curOf(c))} de ${fmt(c.limit,curOf(c))}</div><div class="bar"><b style="width:${pct}%"></b></div>`:''}</div><div class="r3"><span>${esc(c.name)}</span><span class="num">•••• ${esc(c.last4)}</span></div></button>`};
+const ccHTML=(c,i=0,at='data-card')=>{const dark=lum(c.color)<.55,ink=dark?'#fff':'#11140b';const cr=c.kind==='Crédito';const avail=cr?c.limit-c.used:c.balance;const pct=cr&&c.limit?Math.min(100,c.used/c.limit*100):0;
+ return`<button class="cc" ${at}="${esc(c.id)}" style="--i:${i};background:${esc(c.color)};color:${ink}"><div class="r1"><span>${esc(c.bank||c.name)}</span><span class="kind">${esc(c.kind)}</span></div><div><div class="sub">${cr?'Disponible':'Saldo'}</div><div class="amt num">${fmt(avail,curOf(c))}</div>${cr?`<div class="sub num">Usado ${fmt(c.used,curOf(c))} de ${fmt(c.limit,curOf(c))}</div><div class="bar"><b style="width:${pct}%"></b></div>`:''}</div><div class="r3"><span>${esc(c.name)}</span><span class="num">•••• ${esc(c.last4)}</span></div></button>`};
 const monthTx=m=>S.tx.filter(t=>ymOf(t.date)===m);
 const byCat=list=>{const o={};for(const t of list)if(t.dir==='out')o[t.cat]=(o[t.cat]||0)+conv(t.amount,curOf(t));return Object.entries(o).sort((a,b)=>b[1]-a[1])};
 const prevM=m=>{let[y,mm]=m.split('-').map(Number);mm--;if(!mm){mm=12;y--}return y+'-'+pad(mm)};
 const nextM=m=>{let[y,mm]=m.split('-').map(Number);mm++;if(mm>12){mm=1;y++}return y+'-'+pad(mm)};
 const sum=(l,d)=>l.filter(t=>t.dir===d).reduce((s,t)=>s+conv(t.amount,curOf(t)),0);
 
+const stackOpen={home:false,wallet:false},PEEK=44,SGAP=14;
+const stackEl=k=>k==='home'?$('#homeCards'):$('#wallet');
+function fillStack(k){const el=stackEl(k);const n=S.cards.length;
+ el.innerHTML=n?S.cards.map((c,i)=>ccHTML(c,i,'data-scard')).join(''):'<button class="cc add" data-act="card">+ Agregar tarjeta</button>';
+ if(n<2)stackOpen[k]=false;el.classList.toggle('open',stackOpen[k]);el.classList.toggle('one',n<2);
+ const tb=$('#stb-'+k);tb.hidden=n<2;tb.textContent=stackOpen[k]?'Apilar':'Ver todas';
+ $('#sth-'+k).textContent=n>1&&!stackOpen[k]?'Toca las tarjetas para ver las '+n:'';
+ layoutStack(el)}
+function layoutStack(el){if(el.querySelector('.add')){el.style.height='auto';return}const cs=[...el.children];const n=cs.length;const W=el.clientWidth;if(!W)return;const H=W/1.586,open=el.classList.contains('open'),k=Math.min(n,4);
+ cs.forEach((c,i)=>{let y,s=1,o=1;if(open||n<2)y=i*(H+SGAP);else if(i<4){y=(k-1-i)*PEEK;s=1-i*.05}else{y=0;s=.85;o=0}
+  c.style.height=H+'px';c.style.transform='translateY('+y+'px) scale('+s+')';c.style.opacity=o;c.style.zIndex=n-i;c.tabIndex=o?0:-1});
+ el.style.height=(open||n<2?n*(H+SGAP)-SGAP:H+(k-1)*PEEK)+'px'}
+function setStack(k,v){stackOpen[k]=v;const el=stackEl(k);el.classList.toggle('open',v);const tb=$('#stb-'+k);tb.textContent=v?'Apilar':'Ver todas';
+ $('#sth-'+k).textContent=!v&&S.cards.length>1?'Toca las tarjetas para ver las '+S.cards.length:'';layoutStack(el);
+ if(!v)el.scrollIntoView({block:'nearest',behavior:reduced?'auto':'smooth'})}
+const stRO=new ResizeObserver(()=>document.querySelectorAll('.stack').forEach(layoutStack));stRO.observe($('main'));
 function render(){
  const A=anim;anim=false;
  const nm=S.settings.name||'Tú';$('#uname').textContent=nm;$('#av').textContent=nm.charAt(0).toUpperCase();
@@ -399,7 +426,7 @@ function render(){
  if(view==='inicio'){
   tween($('#total'),tot,A);
   $('#totalSub').textContent=S.accounts.length+(S.accounts.length===1?' cuenta':' cuentas')+(fxs?' · Incluye '+fxs:'')+(debt?' · Deuda en tarjetas de crédito '+fmt(debt):'');
-  $('#homeCards').innerHTML=S.cards.map(ccHTML).join('')+`<button class="cc add" style="--i:${S.cards.length}" data-act="card">+ Agregar tarjeta</button>`;
+  fillStack('home');
   const cm=today().slice(0,7),mt=monthTx(cm),out=sum(mt,'out'),pout=sum(monthTx(prevM(cm)),'out');
   $('#mLabel').textContent='Gastos de '+MES[+cm.slice(5)-1];tween($('#mOut'),out,A);
   const ch=pout?Math.round((out-pout)/pout*100):null;$('#mChg').textContent=ch===null?'Primer mes':(ch>0?'+':'')+ch+'% vs '+MES[+prevM(cm).slice(5)-1];
@@ -424,7 +451,7 @@ function render(){
  if(view==='tarjetas'){
   const cr=S.cards.filter(c=>c.kind==='Crédito'),av=cr.reduce((s,c)=>s+conv(c.limit-c.used,curOf(c)),0);
   $('#cardSub').textContent=S.cards.length?`${S.cards.length} tarjetas · Cupo disponible ${fmt(av)} · Deuda ${fmt(debt)}`:'Guarda tus tarjetas para ver cuánto tiene cada una';
-  $('#wallet').innerHTML=S.cards.map(ccHTML).join('')+`<button class="cc add" style="--i:${S.cards.length}" data-act="card">+ Agregar tarjeta</button>`;
+  fillStack('wallet');
   $('#cardList').innerHTML=S.cards.map((c,i)=>{const crd=c.kind==='Crédito';return`<button class="row${c.id===flashId?' new':''}" style="--i:${i+2}" data-card="${esc(c.id)}"><span class="ico" style="background:${esc(c.color)};color:${lum(c.color)<.55?'#fff':'#11140b'}">${ICO.c}</span><span class="mid"><b>${esc(c.name)} ··${esc(c.last4)}</b><small>${esc(c.bank)}${crd&&c.cut?' · Corte '+c.cut:''}${crd&&c.pay?' · Pago '+c.pay:''}</small></span><span class="val num">${fmt(crd?c.limit-c.used:c.balance,curOf(c))}<small>${crd?'disponible':'saldo'}</small></span></button>`}).join('')||'';
  }
  if(view==='llaves'){
@@ -602,11 +629,13 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button,[data-t
  if(d.tx){const t=S.tx.find(x=>x.id===d.tx);if(t)txForm(t);return}
  if(d.acc)return accForm(acc(d.acc));
  if(d.card)return cardForm(card(d.card));
+ if(d.scard){const st=b.closest('.stack');if(st&&!st.classList.contains('open')&&S.cards.length>1)return setStack(st.dataset.st,true);return cardForm(card(d.scard))}
  if(d.key)return keyForm(S.keys.find(k=>k.id===d.key));
  if(d.copy){const k=S.keys.find(x=>x.id===d.copy);if(k){copy(k.value,'Llave copiada');const old=b.innerHTML;b.classList.add('ok');b.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';setTimeout(()=>{b.classList.remove('ok');b.innerHTML=old},1300)}return}
  if(d.kf){if(keyF!==d.kf)anim=true;keyF=d.kf;return render()}
  switch(d.act){
   case'close':return close();
+  case'stack':return setStack(d.st,!stackOpen[d.st]);
   case'tx':return txForm(null,d.dir);
   case'acc':return accForm();case'card':return cardForm();case'key':return keyForm();
   case'detect':return detectSheet();case'settings':return settingsSheet();
