@@ -1,7 +1,7 @@
 // Guarda la app en el teléfono para que funcione sin internet.
 // Siempre busca primero la versión nueva; si no hay señal, usa la guardada.
 // Cambia el número de versión cada vez que publiques cambios.
-const CACHE = 'finanzas-v5';
+const CACHE = 'finanzas-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

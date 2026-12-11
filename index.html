@@ -360,7 +360,7 @@ function eff(t,sign){const o=srcObj(t.src);if(!o)return;const k=t.src[0];const v
 let db=null,me=null,dirty=new Set(),busy=false,syncMode='local';
 function persist(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
 function save(parts){const now=Date.now();for(const p of parts){S.du[p]=now;dirty.add(p)}persist();flush();render()}
-const docFor=p=>p==='core'?{n:'core',u:S.du.core||0,accounts:S.accounts,cards:S.cards,keys:S.keys,settings:S.settings}:{n:p,u:S.du[p]||0,items:S.tx.filter(t=>'tx-'+ymOf(t.date)===p)};
+const docFor=p=>p==='core'?{n:'core',u:S.du.core||0,imp:S.imp||[],accounts:S.accounts,cards:S.cards,keys:S.keys,settings:S.settings}:{n:p,u:S.du[p]||0,items:S.tx.filter(t=>'tx-'+ymOf(t.date)===p)};
 async function flush(){if(!db||!me||busy||!dirty.size||S.sample)return;busy=true;
  try{while(dirty.size){const p=[...dirty][0];dirty.delete(p);await db.doc('data/users/'+me+'/'+p).set(JSON.parse(JSON.stringify(docFor(p))))}setSync('cloud')}
  catch(e){setSync('local')}busy=false}
@@ -369,22 +369,41 @@ async function initSync(){try{if(!window.claude||!window.claude.use)return;
  const[d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);if(!d||!u)return;
  const id=await u.id();if(!id)return;
  let to;const snap=await Promise.race([d.collection('data/users/'+id).get(),new Promise((_,r)=>{to=setTimeout(()=>r('timeout'),10000)})]);clearTimeout(to);
- db=d;me=id;
- if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;
+ db=d;me=id;let own=false;try{own=!!(await u.isOwner())}catch(e){}
+ if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length){if(own)listenInbox(d);return}
  const remote={};for(const ds of snap.docs){const v=ds.data();if(v&&v.n)remote[v.n]=JSON.parse(JSON.stringify(v))}
  let changed=false;
  if(Object.keys(remote).length&&S.sample){S=blank();changed=true}
  for(const n in remote){const v=remote[n];if((S.du[n]||0)>=v.u)continue;changed=true;S.du[n]=v.u;
-  if(n==='core'){S.accounts=v.accounts||[];S.cards=v.cards||[];S.keys=v.keys||[];S.settings=Object.assign(blank().settings,v.settings)}
+  if(n==='core'){S.imp=v.imp||S.imp||[];S.accounts=v.accounts||[];S.cards=v.cards||[];S.keys=v.keys||[];S.settings=Object.assign(blank().settings,v.settings)}
   else S.tx=S.tx.filter(t=>'tx-'+ymOf(t.date)!==n).concat(v.items||[])}
  if(!S.sample)for(const p in S.du)if(!remote[p]||S.du[p]>remote[p].u)dirty.add(p);
  if(changed){persist();render()}
- setSync('cloud');flush()}catch(e){}}
+ setSync('cloud');flush();if(own)listenInbox(d)}catch(e){}}
+
+/* ---------- Duet: movimientos que llegan a la bandeja "inbox" ---------- */
+let duetOn=false,inboxBusy=false;
+function listenInbox(d){if(duetOn)return;duetOn=true;try{d.collection('inbox').onSnapshot(sn=>importInbox(d,sn),()=>{duetOn=false})}catch(e){duetOn=false}}
+async function importInbox(d,sn){if(inboxBusy||!sn.docs.length)return;inboxBusy=true;try{
+ S.imp=S.imp||[];if(S.sample){S=Object.assign(blank(),{du:S.du,imp:S.imp})}
+ const parts=new Set(['core']),done=[];let n=0;
+ for(const ds of sn.docs){const id=ds.id;if(S.imp.includes(id)){done.push(id);continue}const v=ds.data()||{};
+  const amount=Math.abs(+v.monto||0);if(!amount||amount>1e10)continue;
+  const dir=/^(ingreso|entrada|in)/i.test(String(v.tipo||''))?'in':'out';
+  const hint=String(v.cuenta||'').slice(0,60),desc=(String(v.descripcion||'').trim()||'Movimiento').slice(0,60);
+  const src=hint?guessSrc(hint):'';const mc=String(v.moneda||'').toUpperCase();
+  const t={id:uid(),date:/^\d{4}-\d{2}-\d{2}$/.test(String(v.fecha||''))?String(v.fecha):today(),desc,amount,dir,
+   cat:CATS[v.categoria]?String(v.categoria):guessCat(desc+' '+hint,dir),src,cur:CUR[mc]?mc:curOf(srcObj(src)),auto:true,via:'duet',note:String(v.nota||'').slice(0,140)};
+  S.tx.push(t);eff(t,1);parts.add('tx-'+ymOf(t.date));S.imp.push(id);done.push(id);n++;flashId=t.id}
+ S.imp=S.imp.slice(-300);
+ if(n){save([...parts]);toast(n===1?'Duet registró 1 movimiento':'Duet registró '+n+' movimientos')}
+ for(const id of done){try{await d.doc('inbox/'+id).delete()}catch(e){}}
+}catch(e){}finally{inboxBusy=false}}
 
 /* ---------- vistas ---------- */
 const ICO={a:'<svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/></svg>',c:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>',copy:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg>',edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',eye:'<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',eyeOff:'<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'};
 const ACCI={Ahorros:'#2ee59d',Corriente:'#28c7fa',Billetera:'#ff7ab6',Efectivo:'#ffd23f','Inversión':'#d4f53c',Otra:'#94a3b8'};
-const txRow=(t,i=0)=>`<button class="row${t.id===flashId?' new':''}" style="--i:${Math.min(i,10)}" data-tx="${esc(t.id)}"><span class="ico" style="background:${catC(t.cat)}">${esc((t.desc||'?').trim().charAt(0).toUpperCase())}</span><span class="mid"><b>${esc(t.desc)}</b><small>${esc(t.cat)}${t.src?' · '+esc(srcName(t.src)):''}</small></span><span class="val num ${t.dir}">${t.dir==='in'?'+':'−'}${S.settings.hide?'••••':money(t.amount,curOf(t))}<small>${fdate(t.date)}</small></span></button>`;
+const txRow=(t,i=0)=>`<button class="row${t.id===flashId?' new':''}" style="--i:${Math.min(i,10)}" data-tx="${esc(t.id)}"><span class="ico" style="background:${catC(t.cat)}">${esc((t.desc||'?').trim().charAt(0).toUpperCase())}</span><span class="mid"><b>${esc(t.desc)}</b><small>${esc(t.cat)}${t.src?' · '+esc(srcName(t.src)):''}${t.via==='duet'?' · Duet':''}</small></span><span class="val num ${t.dir}">${t.dir==='in'?'+':'−'}${S.settings.hide?'••••':money(t.amount,curOf(t))}<small>${fdate(t.date)}</small></span></button>`;
 const ccHTML=(c,i=0,at='data-card')=>{const dark=lum(c.color)<.55,ink=dark?'#fff':'#11140b';const cr=c.kind==='Crédito';const avail=cr?c.limit-c.used:c.balance;const pct=cr&&c.limit?Math.min(100,c.used/c.limit*100):0;
  return`<button class="cc" ${at}="${esc(c.id)}" style="--i:${i};background:${esc(c.color)};color:${ink}"><div class="r1"><span>${esc(c.bank||c.name)}</span><span class="kind">${esc(c.kind)}</span></div><div><div class="sub">${cr?'Disponible':'Saldo'}</div><div class="amt num">${fmt(avail,curOf(c))}</div>${cr?`<div class="sub num">Usado ${fmt(c.used,curOf(c))} de ${fmt(c.limit,curOf(c))}</div><div class="bar"><b style="width:${pct}%"></b></div>`:''}</div><div class="r3"><span>${esc(c.name)}</span><span class="num">•••• ${esc(c.last4)}</span></div></button>`};
 const monthTx=m=>S.tx.filter(t=>ymOf(t.date)===m);
@@ -596,6 +615,7 @@ function settingsSheet(){open('Ajustes',`<div class="f"><label>Tu nombre<input i
  <button class="btn w" id="upd" type="button" style="margin-top:10px">Actualizar tasas desde internet</button>
  <p class="note">${S.settings.ratesAt?'Tasas actualizadas el '+esc(fdate(S.settings.ratesAt))+'.':'Tasas aproximadas de diciembre de 2026: revísalas o actualízalas.'} Se usan para sumar cuentas y gastos en otras monedas.</p></div>
  <p class="sync" id="syncLine"></p>
+ <p class="sync">${duetOn?'Duet conectado: los movimientos que registre aparecen aquí solos.':'Duet: se conecta cuando abres la app desde claude.ai con tu cuenta.'}</p>
  <div class="panel"><h2 style="font-size:16px">Respaldo</h2><p class="note">Copia el respaldo y guárdalo en Notas. Para pasarlo a otro teléfono, pégalo abajo y toca Restaurar.</p>
  <div class="two" style="margin-top:10px"><button class="btn w" id="bk">Copiar respaldo</button><button class="btn w" id="rs">Restaurar</button></div>
  <label style="margin-top:10px">Pegar respaldo<textarea id="f-bk" style="min-height:90px" placeholder="{ ... }"></textarea></label></div>
@@ -653,7 +673,7 @@ addEventListener('hashchange',fromHash);
 const h0=location.hash.slice(1);if(['inicio','movimientos','cuentas','tarjetas','llaves'].includes(h0))view=h0;
 const hosted=!/claude/i.test(location.hostname)&&location.protocol==='https:';
 function showInstall(){const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);const sa=navigator.standalone||matchMedia('(display-mode: standalone)').matches;let x=false;try{x=localStorage.getItem(K+'-noinstall')==='1'}catch(e){}return hosted&&ios&&!sa&&!x}
-const VERSION='5';
+const VERSION='6';
 if(hosted&&'serviceWorker' in navigator){try{
  const had=!!navigator.serviceWorker.controller;let reloaded=false;
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!sheet.classList.contains('on')){reloaded=true;location.reload()}});
