@@ -600,7 +600,7 @@ function settingsSheet(){open('Ajustes',`<div class="f"><label>Tu nombre<input i
  <div class="two" style="margin-top:10px"><button class="btn w" id="bk">Copiar respaldo</button><button class="btn w" id="rs">Restaurar</button></div>
  <label style="margin-top:10px">Pegar respaldo<textarea id="f-bk" style="min-height:90px" placeholder="{ ... }"></textarea></label></div>
  <button class="btn dan w" id="wipe">Borrar todos mis datos</button>
- <p class="note">Tus datos son privados: cada persona que abre la app ve solo los suyos.</p></div>`,()=>{setSync(syncMode);
+ <p class="note">Tus datos son privados: cada persona que abre la app ve solo los suyos. Versión ${VERSION}.</p></div>`,()=>{setSync(syncMode);
  $('#f-un').onchange=()=>{S.settings.name=$('#f-un').value.trim();save(['core'])};
  const used=new Set(['USD','EUR']);[...S.accounts,...S.cards,...S.tx].forEach(o=>o.cur&&used.add(o.cur));used.delete(mainC());
  $('#rates').innerHTML=[...used].map(c=>`<label>1 ${esc(c)} (${esc(CUR[c]||c)}) equivale a<div class="amtrow" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><input data-rate="${esc(c)}" inputmode="decimal" value="${amtStr(rate(c))}" placeholder="Escribe la tasa"><span class="lab">${esc(mainC())}</span></div></label>`).join('');
@@ -653,7 +653,14 @@ addEventListener('hashchange',fromHash);
 const h0=location.hash.slice(1);if(['inicio','movimientos','cuentas','tarjetas','llaves'].includes(h0))view=h0;
 const hosted=!/claude/i.test(location.hostname)&&location.protocol==='https:';
 function showInstall(){const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);const sa=navigator.standalone||matchMedia('(display-mode: standalone)').matches;let x=false;try{x=localStorage.getItem(K+'-noinstall')==='1'}catch(e){}return hosted&&ios&&!sa&&!x}
-if(hosted&&'serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+const VERSION='5';
+if(hosted&&'serviceWorker' in navigator){try{
+ const had=!!navigator.serviceWorker.controller;let reloaded=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!sheet.classList.contains('on')){reloaded=true;location.reload()}});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+  const chk=()=>{try{reg.update()}catch(e){}};
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});
+  setInterval(chk,30*60*1000)}).catch(()=>{})}catch(e){}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 addEventListener('resize',()=>{const cur=document.querySelector('.tab[aria-current=page]');if(cur)$('#ind').style.transform='translateX('+cur.offsetLeft+'px)'});
 render();
