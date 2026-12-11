@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Mis finanzas</title>
-<meta name="claude:search" content="App de finanzas personales para el celular, en modo oscuro con acento verde lima. Maneja varias monedas con tasas de cambio. Muestra el saldo total, las cuentas con el saldo de cada una y una billetera de tarjetas con su cupo o saldo. Detecta gastos al pegar notificaciones del banco o subir un extracto CSV y tiene un llavero de llaves Bre-B para copiar y pegar. Se parece a una app de banca o de control de gastos.">
+<meta name="claude:search" content="App de finanzas personales para el celular, en modo oscuro con acento verde lima. Maneja varias monedas, sigue el dólar y el euro con su histórico y alertas, y lleva los préstamos a amigos. Muestra el saldo total, las cuentas con el saldo de cada una y una billetera de tarjetas con su cupo o saldo. Detecta gastos al pegar notificaciones del banco o subir un extracto CSV y tiene un llavero de llaves Bre-B para copiar y pegar. Se parece a una app de banca o de control de gastos.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d09">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -68,6 +68,7 @@ h2{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
   </div>
   <div id="sampleBar"></div>
   <div id="installBar"></div>
+  <div id="alertBar"></div>
 
 <style>
 .cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 10px;margin:0 -2px;scrollbar-width:none}
@@ -160,6 +161,9 @@ h2{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
   <div class="acts"><button class="btn pri" data-act="acc">+ Agregar cuenta</button></div>
   <div class="list" id="accList"></div>
   <p class="note">Los gastos que registres desde una cuenta descuentan su saldo; los ingresos lo suman.</p>
+  <div class="sec" style="margin-top:28px"><h2>Préstamos</h2><button class="link" data-act="loan">+ Nuevo préstamo</button></div>
+  <div class="kpis"><div class="panel"><span class="lab">Te deben</span><b class="num" id="lOwed" style="color:var(--lime)"></b></div><div class="panel"><span class="lab">Tú debes</span><b class="num" id="lOwe"></b></div></div>
+  <div class="list" id="loanList"></div>
 </section>
 
 <section id="v-tarjetas" class="view" hidden>
@@ -196,6 +200,53 @@ h2{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
   <div class="acts" style="margin-top:0"><button class="btn pri" data-act="key">+ Agregar llave</button><button class="btn" data-act="copyall">Copiar todas</button></div>
   <div class="list" id="keyList"></div>
   <p class="note">Una llave puede ser tu celular, tu documento, tu correo o el código alfanumérico que te dio tu banco (empieza con @).</p>
+</section>
+
+<style>
+.fxnow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 14px}
+.fxnow .big{font-size:clamp(34px,10vw,46px)}
+.chg.up{color:var(--red)}.chg.dn{color:var(--lime)}
+.segc.sm{margin:0 0 10px;grid-template-columns:repeat(3,1fr)}.segc.sm button{min-height:34px;font-size:14px}
+#fxFig{position:relative;height:230px}#fxFig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#fxFig svg text{font-size:13px;fill:var(--mut);paint-order:stroke;stroke:var(--s1);stroke-width:4px}
+#fxFig .gl{stroke:rgba(255,255,255,.07)}#fxFig .avg{stroke:rgba(255,255,255,.4);stroke-dasharray:4 5}
+@keyframes dash{to{stroke-dashoffset:0}}
+.st .fxl{stroke-dasharray:1;stroke-dashoffset:1;animation:dash 1.2s .15s var(--out) forwards}
+.rng{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;color:var(--mut)}
+.rbar{position:relative;height:10px;border-radius:9px;background:linear-gradient(90deg,var(--lime),#ffd23f,var(--red))}
+.rbar i{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--bg);transform:translate(-50%,-50%);transition:left .8s var(--out)}
+.fxst{display:grid;gap:8px;margin-top:14px;font-size:15px}
+.fxst div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:8px}
+.fxst span{color:var(--mut)}
+.alrt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.alrt label{display:grid;gap:5px;font-size:14px;color:var(--mut)}
+.alrt input{width:100%;min-height:46px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:var(--bg);padding:8px 12px;font-size:16px;color:var(--ink)}
+.late{color:var(--red)}
+.lbar{display:block;height:4px;border-radius:9px;background:var(--s2);margin-top:6px;overflow:hidden}.lbar b{display:block;height:100%;background:var(--lime);border-radius:9px}
+details.tips{margin-top:18px}details.tips summary{cursor:pointer;font-weight:600;min-height:32px}details.tips li{margin:6px 0;color:var(--mut);font-size:15px}
+.pays{display:grid;gap:6px;margin:10px 0}.pays div{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;border-top:1px solid var(--line);padding-top:6px}
+</style>
+<section id="v-divisas" class="view" hidden>
+  <h1>Divisas</h1>
+  <div class="lab" id="fxSrc">Tasa oficial y su comportamiento reciente</div>
+  <div class="segc" role="group" aria-label="Moneda"><button data-fx="USD" aria-pressed="true">Dólar</button><button data-fx="EUR" aria-pressed="false">Euro</button></div>
+  <div class="fxnow"><div class="big num" id="fxRate"></div><span class="chg num" id="fxChg"></span></div>
+  <div class="panel">
+    <div class="segc sm" role="group" aria-label="Periodo"><button data-fxd="30" aria-pressed="false">30 días</button><button data-fxd="90" aria-pressed="true">90 días</button><button data-fxd="180" aria-pressed="false">6 meses</button></div>
+    <div class="fig" id="fxFig"><svg id="fxSvg" aria-label="Gráfica de la tasa de cambio"></svg></div>
+  </div>
+  <div class="panel" id="fxStats" style="margin-top:10px"></div>
+  <div class="sec"><h2>Alertas de precio</h2></div>
+  <div class="panel"><div class="alrt"><label>Avísame si baja de<input id="aLo" inputmode="decimal" data-alert="lo" placeholder="Ej. 3.400"></label><label>Avísame si sube de<input id="aHi" inputmode="decimal" data-alert="hi" placeholder="Ej. 3.700"></label></div><p class="note" id="aNote"></p></div>
+  <div class="sec"><h2>Mis compras de divisas</h2><button class="link" data-act="fxbuy">+ Registrar compra</button></div>
+  <div class="kpis" id="fxKpis"></div>
+  <div class="list" id="fxList"></div>
+  <details class="panel tips"><summary>Antes de comprar, ten en cuenta</summary><ul>
+    <li>La TRM es una referencia del mercado. En bancos y casas de cambio compras un poco más caro y vendes un poco más barato: la tasa tiene que subir más que esa diferencia para que ganes.</li>
+    <li>Nadie sabe hacia dónde va la tasa. Que hoy esté por debajo de su promedio no garantiza que vaya a subir.</li>
+    <li>Los dólares guardados en efectivo no pagan intereses; una cuenta o un CDT en dólares sí pueden pagarlos.</li>
+    <li>Esto es información para que tú decidas, no una recomendación: no soy asesor financiero.</li>
+  </ul></details>
 </section>
 </main>
 
@@ -281,6 +332,7 @@ h2{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
   <button class="tab" data-go="cuentas" aria-label="Cuentas"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/></svg></button>
   <button class="tab" data-go="tarjetas" aria-label="Tarjetas"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg></button>
   <button class="tab" data-go="llaves" aria-label="Llaves Bre-B"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></button>
+  <button class="tab" data-go="divisas" aria-label="Divisas"><svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 3 8-8M15 7h5v5"/></svg></button>
 </nav>
 <div class="sheet" id="sheet"><div class="sp" role="dialog" aria-modal="true" id="sp"></div></div>
 <div class="toast" id="toast" role="status"></div>
@@ -321,12 +373,14 @@ const sample=()=>{const a1=uid(),a2=uid(),c1=uid(),c2=uid();return{sample:true,d
  accounts:[{id:a1,name:'Ahorros',bank:'Bancolombia',type:'Ahorros',balance:2450000,last4:'4821'},{id:a2,name:'Nequi',bank:'Nequi',type:'Billetera',balance:380500,last4:''},{id:uid(),name:'Efectivo',bank:'',type:'Efectivo',balance:120000,last4:''},{id:uid(),name:'Ahorro en dólares',bank:'',type:'Ahorros',balance:450,last4:'',cur:'USD'},{id:uid(),name:'CDT',bank:'Davivienda',type:'Inversión',balance:3000000,last4:''}],
  cards:[{id:c1,name:'Visa Gold',bank:'Bancolombia',kind:'Crédito',last4:'1234',limit:4000000,used:1235000,balance:0,color:'#ffd23f',cut:15,pay:30},{id:c2,name:'Nu',bank:'Nu Colombia',kind:'Crédito',last4:'8890',limit:2500000,used:410000,balance:0,color:'#ff7ab6',cut:5,pay:20},{id:uid(),name:'Débito',bank:'Davivienda',kind:'Débito',last4:'5512',limit:0,used:0,balance:640000,color:'#28c7fa',cut:0,pay:0}],
  keys:[{id:uid(),owner:'mia',type:'Celular',value:'3001234567',label:'Nequi',name:''},{id:uid(),owner:'mia',type:'Alfanumérica',value:'@TUNOMBRE1234',label:'Bancolombia',name:''},{id:uid(),owner:'mia',type:'Correo',value:'tucorreo@ejemplo.com',label:'Davivienda',name:''},{id:uid(),owner:'contacto',type:'Celular',value:'3159876543',label:'Nequi',name:'Andrés'},{id:uid(),owner:'contacto',type:'Correo',value:'laura@ejemplo.com',label:'Bancolombia',name:'Laura'}],
+ loans:[{id:uid(),dir:'lent',name:'Andrés',amount:200000,cur:'COP',date:daysAgo(20),due:daysAgo(-10),note:'Para el arreglo de la moto',src:'',pays:[{id:uid(),date:daysAgo(5),amount:50000,dst:''}]},{id:uid(),dir:'borrowed',name:'Laura',amount:80000,cur:'COP',date:daysAgo(8),due:'',note:'Boletas del concierto',src:'',pays:[]}],
+ fx:[{id:uid(),cur:'USD',qty:300,rate:3610,date:daysAgo(60),sell:0,note:'Casa de cambio'}],
  tx:[[0,'Éxito Bocagrande','Mercado',186400,'out','c:'+c1],[0,'Rappi','Comida',42900,'out','a:'+a2],[1,'Uber','Transporte',18700,'out','c:'+c2],[2,'Netflix','Suscripciones',44900,'out','c:'+c1],[3,'Steam','Ocio',12.99,'out','c:'+c2,'USD'],[3,'Pago cliente diseño','Ingresos',1200000,'in','a:'+a1],[4,'Terpel','Transporte',90000,'out','c:'+c1],[5,'Claro hogar','Servicios',129900,'out','a:'+a1],[6,'Cruz Verde','Salud',35600,'out','a:'+a2],[7,'Cinemark','Ocio',58000,'out','c:'+c2],[9,'D1','Mercado',64300,'out','a:'+a2],[34,'Olímpica','Mercado',210500,'out','c:'+c1],[36,'Spotify','Suscripciones',16900,'out','c:'+c2],[38,'Afinia','Servicios',185000,'out','a:'+a1],[40,'Didi','Transporte',22400,'out','a:'+a2]].map(([d,desc,cat,amount,dir,src,cur])=>({id:uid(),date:daysAgo(d),desc,cat,amount,dir,src,cur:cur||'COP',auto:false}))}};
-const blank=()=>({sample:false,du:{},settings:{name:'',hide:false,main:'COP',rates:{USD:3517,EUR:3890},ratesAt:''},accounts:[],cards:[],keys:[],tx:[]});
+const blank=()=>({sample:false,du:{},settings:{name:'',hide:false,main:'COP',rates:{USD:3517,EUR:3890},ratesAt:''},accounts:[],cards:[],keys:[],tx:[],loans:[],fx:[]});
 
 let S;try{S=JSON.parse(localStorage.getItem(K)||'null')}catch(e){S=null}
 if(!S||!Array.isArray(S.tx))S=sample();
-S.du=S.du||{};S.settings=Object.assign(blank().settings,S.settings);
+S.du=S.du||{};S.settings=Object.assign(blank().settings,S.settings);S.loans=S.loans||[];S.fx=S.fx||[];S.settings.alerts=S.settings.alerts||{};
 let view='inicio',month=today().slice(0,7),keyF='mia',q='',pending=[],anim=true,flashId=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function tween(el,to,A){if(S.settings.hide||reduced){el.textContent=fmt(to);el._v=to;return}
@@ -360,7 +414,7 @@ function eff(t,sign){const o=srcObj(t.src);if(!o)return;const k=t.src[0];const v
 let db=null,me=null,dirty=new Set(),busy=false,syncMode='local';
 function persist(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
 function save(parts){const now=Date.now();for(const p of parts){S.du[p]=now;dirty.add(p)}persist();flush();render()}
-const docFor=p=>p==='core'?{n:'core',u:S.du.core||0,imp:S.imp||[],accounts:S.accounts,cards:S.cards,keys:S.keys,settings:S.settings}:{n:p,u:S.du[p]||0,items:S.tx.filter(t=>'tx-'+ymOf(t.date)===p)};
+const docFor=p=>p==='core'?{n:'core',u:S.du.core||0,imp:S.imp||[],accounts:S.accounts,cards:S.cards,keys:S.keys,loans:S.loans||[],fx:S.fx||[],settings:S.settings}:{n:p,u:S.du[p]||0,items:S.tx.filter(t=>'tx-'+ymOf(t.date)===p)};
 async function flush(){if(!db||!me||busy||!dirty.size||S.sample)return;busy=true;
  try{while(dirty.size){const p=[...dirty][0];dirty.delete(p);await db.doc('data/users/'+me+'/'+p).set(JSON.parse(JSON.stringify(docFor(p))))}setSync('cloud')}
  catch(e){setSync('local')}busy=false}
@@ -369,13 +423,13 @@ async function initSync(){try{if(!window.claude||!window.claude.use)return;
  const[d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);if(!d||!u)return;
  const id=await u.id();if(!id)return;
  let to;const snap=await Promise.race([d.collection('data/users/'+id).get(),new Promise((_,r)=>{to=setTimeout(()=>r('timeout'),10000)})]);clearTimeout(to);
- db=d;me=id;let own=false;try{own=!!(await u.isOwner())}catch(e){}
+ db=d;me=id;loadFXdb(d);let own=false;try{own=!!(await u.isOwner())}catch(e){}
  if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length){if(own)listenInbox(d);return}
  const remote={};for(const ds of snap.docs){const v=ds.data();if(v&&v.n)remote[v.n]=JSON.parse(JSON.stringify(v))}
  let changed=false;
  if(Object.keys(remote).length&&S.sample){S=blank();changed=true}
  for(const n in remote){const v=remote[n];if((S.du[n]||0)>=v.u)continue;changed=true;S.du[n]=v.u;
-  if(n==='core'){S.imp=v.imp||S.imp||[];S.accounts=v.accounts||[];S.cards=v.cards||[];S.keys=v.keys||[];S.settings=Object.assign(blank().settings,v.settings)}
+  if(n==='core'){S.imp=v.imp||S.imp||[];S.accounts=v.accounts||[];S.cards=v.cards||[];S.keys=v.keys||[];S.loans=v.loans||[];S.fx=v.fx||[];S.settings=Object.assign(blank().settings,v.settings)}
   else S.tx=S.tx.filter(t=>'tx-'+ymOf(t.date)!==n).concat(v.items||[])}
  if(!S.sample)for(const p in S.du)if(!remote[p]||S.du[p]>remote[p].u)dirty.add(p);
  if(changed){persist();render()}
@@ -399,6 +453,136 @@ async function importInbox(d,sn){if(inboxBusy||!sn.docs.length)return;inboxBusy=
  if(n){save([...parts]);toast(n===1?'Duet registró 1 movimiento':'Duet registró '+n+' movimientos')}
  for(const id of done){try{await d.doc('inbox/'+id).delete()}catch(e){}}
 }catch(e){}finally{inboxBusy=false}}
+
+/* ---------- Préstamos ---------- */
+const fmtR=(n,c='COP')=>{try{return nf(c,c==='COP'||c==='CLP'?0:2).format(c==='COP'?Math.round(n):n)}catch(e){return c+' '+n}};
+function adj(src,amount,cur,sign){const o=srcObj(src);if(!o)return;const v=conv(amount,cur,curOf(o))*sign;if(src[0]==='a')o.balance+=v;else if(o.kind==='Crédito')o.used=Math.max(0,o.used-v);else o.balance+=v}
+const lPaid=l=>(l.pays||[]).reduce((t,x)=>t+x.amount,0);
+const lLeft=l=>Math.max(0,l.amount-lPaid(l));
+const lSign=l=>l.dir==='borrowed'?1:-1;
+function loanTotals(){let owed=0,owe=0;for(const l of S.loans||[]){const v=conv(lLeft(l),l.cur||mainC());if(l.dir==='borrowed')owe+=v;else owed+=v}return{owed,owe}}
+function renderLoans(){const t=loanTotals();$('#lOwed').textContent=fmt(t.owed);$('#lOwe').textContent=fmt(t.owe);
+ const ls=[...(S.loans||[])].sort((a,b)=>(lLeft(a)?0:1)-(lLeft(b)?0:1)||b.date.localeCompare(a.date));
+ $('#loanList').innerHTML=ls.length?ls.map((l,i)=>{const left=lLeft(l),c=l.cur||mainC(),pct=l.amount?Math.min(100,lPaid(l)/l.amount*100):0,late=left&&l.due&&l.due<today();
+  return`<button class="row${l.id===flashId?' new':''}" style="--i:${i}" data-loan="${esc(l.id)}"><span class="ico" style="background:${l.dir==='borrowed'?'#ff8a3d':'#2ee59d'}">${esc((l.name||'?').trim().charAt(0).toUpperCase())}</span><span class="mid"><b>${esc(l.name)}</b><small>${l.dir==='borrowed'?'Te prestó':'Le prestaste'} el ${fdate(l.date)}${left?(l.due?(late?' · <span class="late">venció el '+fdate(l.due)+'</span>':' · vence el '+fdate(l.due)):''):' · pagado'}</small><span class="lbar"><b style="width:${pct}%"></b></span></span><span class="val num${left?'':' in'}">${left?fmt(left,c):'Pagado'}<small>${left&&lPaid(l)?'de '+fmt(l.amount,c):''}</small></span></button>`}).join('')
+  :'<div class="empty">Anota la plata que le prestas a tus amigos, o la que te prestan, y lleva la cuenta de los abonos.</div>'}
+function loanForm(l){const e=!!l;l=l||{dir:'lent',name:'',amount:'',cur:mainC(),date:today(),due:'',note:'',src:'',pays:[]};
+ open(e?'Editar préstamo':'Nuevo préstamo',`<form class="f" id="fm">
+ <div class="segc" style="margin:0" role="group"><button type="button" data-ld="lent" aria-pressed="${l.dir==='lent'}">Yo presté</button><button type="button" data-ld="borrowed" aria-pressed="${l.dir==='borrowed'}">Me prestaron</button></div>
+ <label><span id="nmLab">A quién</span><input id="f-nm" required maxlength="30" value="${esc(l.name)}" placeholder="Ej. Andrés"></label>
+ <div class="amtrow"><label>Monto<input id="f-amt" class="amtin num" inputmode="decimal" data-amt required value="${amtStr(l.amount)}" placeholder="0"></label><label>Moneda<select id="f-cur">${curOpts(l.cur)}</select></label></div>
+ <div class="two"><label>Fecha<input id="f-date" type="date" value="${esc(l.date)}"></label><label>Fecha para pagar (opcional)<input id="f-due" type="date" value="${esc(l.due||'')}"></label></div>
+ <label><span id="srcLab">Salió de (opcional)</span><select id="f-src">${srcOpts(l.src)}</select></label>
+ <label>Nota<input id="f-note" maxlength="80" value="${esc(l.note)}" placeholder="Para qué fue"></label>
+ <button class="btn pri w">Guardar</button></form>`,()=>{bindAmt();let d=l.dir;
+ const sh=()=>{$('#nmLab').textContent=d==='lent'?'A quién':'Quién te prestó';$('#srcLab').textContent=d==='lent'?'Salió de (opcional)':'Entró a (opcional)'};sh();
+ sp.querySelectorAll('[data-ld]').forEach(b=>b.onclick=()=>{d=b.dataset.ld;sp.querySelectorAll('[data-ld]').forEach(x=>x.setAttribute('aria-pressed',x===b));sh()});
+ $('#fm').onsubmit=ev=>{ev.preventDefault();const amount=amtVal($('#f-amt').value);if(!amount)return toast('Escribe el monto');
+  if(e)adj(l.src,l.amount,l.cur,-lSign(l));
+  const n={id:l.id||uid(),dir:d,name:$('#f-nm').value.trim(),amount,cur:$('#f-cur').value,date:$('#f-date').value||today(),due:$('#f-due').value,note:$('#f-note').value.trim(),src:$('#f-src').value,pays:l.pays||[]};
+  adj(n.src,n.amount,n.cur,lSign(n));
+  if(e)S.loans=S.loans.map(x=>x.id===l.id?n:x);else S.loans.push(n);flashId=n.id;close();save(['core']);toast('Préstamo guardado')}})}
+function loanSheet(l){if(!l)return;const c=l.cur||mainC(),left=lLeft(l),lent=l.dir==='lent';
+ open(l.name||'Préstamo',`<div class="f">
+ <div class="kpis" style="margin:0"><div class="panel"><span class="lab">${lent?'Te debe':'Le debes'}</span><b class="num" style="font-size:22px;${lent?'color:var(--lime)':''}">${fmt(left,c)}</b></div><div class="panel"><span class="lab">Prestado el ${fdate(l.date)}</span><b class="num" style="font-size:22px">${fmt(l.amount,c)}</b></div></div>
+ ${l.note?`<p class="note" style="margin:0">${esc(l.note)}</p>`:''}${l.due?`<p class="note" style="margin:0">${left&&l.due<today()?'<span class="late">Venció el '+fdate(l.due)+'</span>':'Fecha para pagar: '+fdate(l.due)}</p>`:''}
+ <div class="pays">${(l.pays||[]).length?l.pays.map(x=>`<div><span>${fdate(x.date)}${x.dst?' · '+esc(srcName(x.dst)):''}</span><span class="num">${fmt(x.amount,c)} <button class="ed" data-delpay="${esc(x.id)}" aria-label="Borrar abono">×</button></span></div>`).join(''):'<span class="lab">Todavía no hay abonos.</span>'}</div>
+ ${left?`<div class="panel"><h2 style="font-size:16px;margin-bottom:10px">Registrar abono</h2><div class="f">
+  <div class="two"><label>Monto<input id="p-amt" class="num" inputmode="decimal" data-amt value="${amtStr(left)}"></label><label>Fecha<input id="p-date" type="date" value="${today()}"></label></div>
+  <label>${lent?'Entró a':'Salió de'} (opcional)<select id="p-dst">${srcOpts(l.src)}</select></label>
+  <div class="two"><button class="btn pri w" id="p-add" type="button">Guardar abono</button><button class="btn w" id="p-all" type="button">Saldar todo</button></div></div></div>`:''}
+ ${lent&&left?'<button class="btn w" id="remind" type="button">Copiar recordatorio para '+esc(l.name)+'</button>':''}
+ <div class="two"><button class="btn w" id="ledit" type="button">Editar</button><button class="btn dan w" id="ldel" type="button">Eliminar</button></div></div>`,()=>{bindAmt();
+ const addPay=amount=>{if(!amount)return toast('Escribe el monto del abono');amount=Math.min(amount,lLeft(l));const x={id:uid(),date:$('#p-date').value||today(),amount,dst:$('#p-dst').value};
+  l.pays=(l.pays||[]).concat(x);adj(x.dst,amount,c,-lSign(l));flashId=l.id;close();save(['core']);toast(lLeft(l)?'Abono guardado':'Préstamo pagado')};
+ if(left){$('#p-add').onclick=()=>addPay(amtVal($('#p-amt').value));$('#p-all').onclick=()=>addPay(lLeft(l))}
+ sp.querySelectorAll('[data-delpay]').forEach(b=>b.onclick=()=>{const x=l.pays.find(y=>y.id===b.dataset.delpay);if(!x)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Borrar?';return}
+  adj(x.dst,x.amount,c,lSign(l));l.pays=l.pays.filter(y=>y.id!==x.id);save(['core']);loanSheet(l)});
+ const rb=$('#remind');if(rb)rb.onclick=()=>{const k=S.keys.find(y=>y.owner==='mia');
+  copy(`Hola ${l.name}, ¿cómo vas? Te escribo por los ${fmtR(lLeft(l),c)} que te presté el ${fdate(l.date)}.`+(k?` Si quieres me los puedes pasar a mi llave Bre-B ${k.value}.`:'')+' ¡Gracias!','Recordatorio copiado')};
+ $('#ledit').onclick=()=>loanForm(l);
+ $('#ldel').onclick=()=>{const b=$('#ldel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para eliminar';return}
+  adj(l.src,l.amount,c,-lSign(l));(l.pays||[]).forEach(x=>adj(x.dst,x.amount,c,lSign(l)));S.loans=S.loans.filter(y=>y.id!==l.id);close();save(['core']);toast('Préstamo eliminado')}})}
+
+/* ---------- Divisas ---------- */
+let fxCur='USD',fxDays=90,FX=null;try{FX=JSON.parse(localStorage.getItem(K+'-fx')||'null')}catch(e){}
+const persistFX=()=>{try{localStorage.setItem(K+'-fx',JSON.stringify(FX))}catch(e){}};
+const fxSeries=c=>FX&&FX[c]&&FX[c].length?FX[c]:null;
+const fxNow=c=>{const x=fxSeries(c);if(x)return x[x.length-1][1];const r=rate(c);if(!r)return 0;return mainC()==='COP'?r:conv(1,c,'COP')};
+function fxApplyRates(){if(mainC()!=='COP'||!FX)return;const nr=Object.assign({},S.settings.rates);let ch=false;for(const c of['USD','EUR']){const x=fxSeries(c);if(x){nr[c]=Math.round(x[x.length-1][1]*100)/100;ch=true}}
+ if(ch&&S.settings.ratesAt!==FX.at){S.settings.rates=nr;S.settings.ratesAt=FX.at;save(['core'])}}
+async function loadFX(){if(FX&&FX.at===today()&&FX.USD&&FX.USD.length>20)return;const start=daysAgo(200);
+ try{const q=new URLSearchParams({'$select':'valor,vigenciadesde','$where':"vigenciadesde >= '"+start+"T00:00:00'",'$order':'vigenciadesde ASC','$limit':'500'});
+  const r=await fetch('https://www.datos.gov.co/resource/32sa-8pi3.json?'+q);const a=await r.json();
+  const usd=(Array.isArray(a)?a:[]).map(x=>[String(x.vigenciadesde||'').slice(0,10),+x.valor]).filter(x=>x[1]>0&&/^\d{4}-\d{2}-\d{2}$/.test(x[0]));
+  if(usd.length<5)throw 0;let eur=[];
+  try{const r2=await fetch('https://api.frankfurter.dev/v1/'+start+'..?from=EUR&to=USD');const j=await r2.json();const ed=Object.entries(j.rates||{}).sort((p,q)=>p[0].localeCompare(q[0]));let k=0,last=0;
+   eur=usd.map(([d,v])=>{while(k<ed.length&&ed[k][0]<=d){last=+ed[k][1].USD||last;k++}return last?[d,Math.round(v*last*100)/100]:null}).filter(Boolean)}catch(e){}
+  FX={USD:usd,EUR:eur,at:today(),src:'TRM oficial (Superfinanciera)'+(eur.length?'; euro aproximado con el Banco Central Europeo':'')}}
+ catch(e){try{const r=await fetch('https://open.er-api.com/v6/latest/COP');const j=await r.json();if(!j||!j.rates)throw 0;FX=FX||{USD:[],EUR:[]};
+   for(const c of['USD','EUR']){if(!j.rates[c])continue;const v=Math.round(100/j.rates[c])/100,arr=FX[c]=FX[c]||[];if(arr.length&&arr[arr.length-1][0]===today())arr[arr.length-1][1]=v;else arr.push([today(),v])}
+   FX.at=today();FX.src='Tasa de mercado (open.er-api.com)'}catch(e2){return}}
+ persistFX();fxApplyRates();render()}
+async function loadFXdb(d){if(FX&&FX.at===today())return;try{const sn=await d.doc('mercado/divisas').get();if(!sn.exists)return;const v=JSON.parse(JSON.stringify(sn.data()));
+ if(Array.isArray(v.USD)&&v.USD.length&&(!FX||String(v.at)>String(FX.at||''))){FX={USD:v.USD,EUR:Array.isArray(v.EUR)?v.EUR:[],at:String(v.at||today()),src:String(v.src||'Actualizado por Claude')};persistFX();fxApplyRates();render()}}catch(e){}}
+function alertsHTML(){const al=S.settings.alerts||{},out=[];for(const c of['USD','EUR']){const a=al[c],now=a&&fxNow(c);if(!now)continue;const nm=c==='USD'?'El dólar':'El euro';
+ if(a.lo&&now<=a.lo)out.push(nm+' está en '+fmtR(now)+', por debajo de tu alerta de '+fmtR(a.lo));if(a.hi&&now>=a.hi)out.push(nm+' está en '+fmtR(now)+', por encima de tu alerta de '+fmtR(a.hi))}
+ return out.map(t=>`<button class="install" data-go="divisas" style="width:100%;text-align:left;cursor:pointer;color:var(--ink)"><span>${esc(t)}</span><span aria-hidden="true">›</span></button>`).join('')}
+const mean=a=>a.reduce((x,y)=>x+y,0)/(a.length||1);
+const pctS=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toLocaleString('es-CO',{maximumFractionDigits:1})+'%';
+function renderFX(A){
+ document.querySelectorAll('[data-fx]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.fx===fxCur));
+ document.querySelectorAll('[data-fxd]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.fxd===fxDays));
+ const now=fxNow(fxCur),ser=fxSeries(fxCur),win=ser?ser.slice(-fxDays):null;
+ $('#fxSrc').textContent=FX&&ser?'Fuente: '+FX.src+' · '+fdate(ser[ser.length-1][0]):'Sin conexión a la tasa oficial: se usa la tasa que tienes en Ajustes → Monedas.';
+ $('#fxRate').textContent=now?'1 '+fxCur+' = '+fmtR(now):'Sin tasa';
+ const ce=$('#fxChg');if(ser&&ser.length>1){const pv=ser[ser.length-2][1],ch=(now-pv)/pv*100;ce.textContent=pctS(ch)+' vs día anterior';ce.className='chg num '+(ch>0?'up':ch<0?'dn':'')}else{ce.textContent='';ce.className='chg num'}
+ drawFX();
+ const st=$('#fxStats');
+ if(win&&win.length>4){const vals=win.map(x=>x[1]),mn=Math.min(...vals),mx=Math.max(...vals),pos=mx>mn?(now-mn)/(mx-mn)*100:50,a30=mean(vals.slice(-30)),aw=mean(vals);
+  const cheaper=vals.filter(v=>v>now).length/vals.length,dearer=vals.filter(v=>v<now).length/vals.length;
+  const moves=vals.slice(1).map((v,i)=>Math.abs(v-vals[i])/vals[i]*100),dm=mean(moves);
+  const per=fxDays===180?'6 meses':fxDays+' días';
+  st.innerHTML=`<div class="lab" style="margin-bottom:10px">Dónde está hoy dentro de los últimos ${per}</div>
+  <div class="rng"><span class="num">${fmtR(mn)}</span><div class="rbar"><i style="left:${Math.max(0,Math.min(100,pos))}%"></i></div><span class="num">${fmtR(mx)}</span></div>
+  <p style="margin:12px 0 0">${cheaper>=dearer?'Hoy está más barato que en el '+Math.round(cheaper*100)+'% de los días de este periodo.':'Hoy está más caro que en el '+Math.round(dearer*100)+'% de los días de este periodo.'}</p>
+  <div class="fxst"><div><span>Frente al promedio de 30 días (${fmtR(a30)})</span><b class="num">${pctS((now-a30)/a30*100)}</b></div>
+  <div><span>Frente al promedio de ${per} (${fmtR(aw)})</span><b class="num">${pctS((now-aw)/aw*100)}</b></div>
+  <div><span>Cuánto se mueve en un día, en promedio</span><b class="num">${dm.toLocaleString('es-CO',{maximumFractionDigits:2})}%</b></div></div>`}
+ else st.innerHTML='<p class="note" style="margin:0">Aún no hay histórico para comparar. Se llena solo cuando la app se conecta a la tasa oficial.</p>';
+ const al=(S.settings.alerts||{})[fxCur]||{};const lo=$('#aLo'),hi=$('#aHi');
+ if(document.activeElement!==lo)lo.value=al.lo?amtStr(al.lo):'';if(document.activeElement!==hi)hi.value=al.hi?amtStr(al.hi):'';
+ $('#aNote').textContent='Cuando 1 '+fxCur+' cruce esos valores, te aparece un aviso en Inicio.';
+ const ps=S.fx||[];let inv=0,val=0;ps.forEach(x=>{if(!x.sell){inv+=x.qty*x.rate;val+=x.qty*fxNow(x.cur)}});
+ $('#fxKpis').innerHTML=ps.length?`<div class="panel"><span class="lab">Pagaste (sin vender)</span><b class="num">${fmt(inv,'COP')}</b></div><div class="panel"><span class="lab">Valen hoy</span><b class="num" style="color:${val>=inv?'var(--lime)':'var(--red)'}">${fmt(val,'COP')}</b></div>`:'';
+ $('#fxList').innerHTML=ps.length?[...ps].sort((a,b)=>b.date.localeCompare(a.date)).map((x,i)=>{const r=x.sell||fxNow(x.cur),g=x.qty*(r-x.rate),gp=x.rate?(r-x.rate)/x.rate*100:0;
+  return`<button class="row${x.id===flashId?' new':''}" style="--i:${i}" data-pos="${esc(x.id)}"><span class="ico" style="background:${x.cur==='USD'?'#2ee59d':'#28c7fa'}">${esc(x.cur.slice(0,1))}</span><span class="mid"><b class="num">${fmtR(x.qty,x.cur)}</b><small>A ${fmtR(x.rate)} · ${fdate(x.date)}${x.sell?' · vendida a '+fmtR(x.sell):''}${x.note?' · '+esc(x.note):''}</small></span><span class="val num ${g>=0?'in':''}" style="${g<0?'color:var(--red)':''}">${S.settings.hide?'••••':(g>=0?'+':'−')+fmtR(Math.abs(g))}<small>${pctS(gp)}${x.sell?' ganado':''}</small></span></button>`}).join('')
+  :'<div class="empty">Registra cuando compres dólares o euros y aquí verás cuánto valen hoy y si vas ganando o perdiendo.</div>'}
+function drawFX(){const svg=$('#fxSvg'),box=$('#fxFig');if(!svg||!box||view!=='divisas')return;const W=box.clientWidth,H=box.clientHeight;if(!W)return;
+ const ser=fxSeries(fxCur);if(!ser||ser.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">Sin histórico disponible</text>`;return}
+ const win=ser.slice(-fxDays),vals=win.map(x=>x[1]);let lo=Math.min(...vals),hi=Math.max(...vals);const pd=(hi-lo)*.15||hi*.01;lo-=pd;hi+=pd;
+ const L=6,Rm=W<520?58:70,T=12,B=26,n=win.length;const X=i=>L+(W-L-Rm)*(i/(n-1)),Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+ const line='M'+win.map((x,i)=>X(i).toFixed(1)+','+Y(x[1]).toFixed(1)).join('L');const area=line+'L'+X(n-1).toFixed(1)+','+(H-B)+'L'+X(0).toFixed(1)+','+(H-B)+'Z';
+ const avg=mean(vals),step=(hi-lo)/4,ticks=[1,2,3].map(k=>Math.round((lo+step*k)/5)*5);
+ svg.innerHTML=`<defs><linearGradient id="fxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4f53c" stop-opacity=".32"/><stop offset="1" stop-color="#d4f53c" stop-opacity="0"/></linearGradient></defs>
+ ${ticks.map(t=>`<line class="gl" x1="${L}" x2="${W-Rm+4}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}"/><text x="${W-Rm+10}" y="${(Y(t)+4).toFixed(1)}">${t.toLocaleString('es-CO')}</text>`).join('')}
+ <path d="${area}" fill="url(#fxg)"/><line class="avg" x1="${L}" x2="${W-Rm+4}" y1="${Y(avg).toFixed(1)}" y2="${Y(avg).toFixed(1)}"/><text x="${L+4}" y="${(Y(avg)-7).toFixed(1)}">Promedio</text>
+ <path class="fxl" pathLength="1" d="${line}" fill="none" stroke="#d4f53c" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+ <circle cx="${X(n-1).toFixed(1)}" cy="${Y(vals[n-1]).toFixed(1)}" r="5" fill="#d4f53c" stroke="#14170f" stroke-width="2.5"/>
+ <text x="${L}" y="${H-6}">${fdate(win[0][0])}</text><text x="${W-Rm}" y="${H-6}" text-anchor="end">${fdate(win[n-1][0])}</text>`}
+const fxRO=new ResizeObserver(()=>drawFX());fxRO.observe($('#fxFig'));
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.alert){const v=amtVal(t.value);const al=Object.assign({},S.settings.alerts);al[fxCur]=Object.assign({},al[fxCur],{[t.dataset.alert]:v});S.settings.alerts=al;t.value=v?amtStr(v):'';save(['core']);toast(v?'Alerta guardada':'Alerta quitada')}});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.alert){const v=t.value.replace(/[^\d.,]/g,'');if(v!==t.value)t.value=v}});
+function posForm(x){const e=!!x;x=x||{cur:fxCur,qty:'',rate:Math.round(fxNow(fxCur))||'',date:today(),sell:0,note:''};
+ open(e?'Editar compra':'Registrar compra de divisas',`<form class="f" id="fm">
+ <div class="amtrow"><label>Cantidad<input id="f-qty" class="amtin num" inputmode="decimal" data-amt required value="${amtStr(x.qty)}" placeholder="0"></label><label>Moneda<select id="f-cur">${['USD','EUR','GBP','CAD','MXN','BRL'].map(c=>opt(c,x.cur)).join('')}</select></label></div>
+ <div class="two"><label>Pagaste por cada una (COP)<input id="f-rate" class="num" inputmode="decimal" data-amt required value="${amtStr(x.rate)}"></label><label>Fecha<input id="f-date" type="date" value="${esc(x.date)}"></label></div>
+ <label>La vendiste a (opcional)<input id="f-sell" class="num" inputmode="decimal" data-amt value="${x.sell?amtStr(x.sell):''}" placeholder="Vacío si aún la tienes"></label>
+ <label>Nota<input id="f-note" maxlength="60" value="${esc(x.note)}" placeholder="Ej. Casa de cambio del centro"></label>
+ <button class="btn pri w">Guardar</button>${e?'<button type="button" class="btn dan w" id="del">Eliminar</button>':''}</form>`,()=>{bindAmt();
+ $('#fm').onsubmit=ev=>{ev.preventDefault();const n={id:x.id||uid(),cur:$('#f-cur').value,qty:amtVal($('#f-qty').value),rate:amtVal($('#f-rate').value),date:$('#f-date').value||today(),sell:amtVal($('#f-sell').value),note:$('#f-note').value.trim()};
+  if(!n.qty||!n.rate)return toast('Escribe la cantidad y lo que pagaste');if(e)S.fx=S.fx.map(y=>y.id===x.id?n:y);else S.fx.push(n);flashId=n.id;close();save(['core'])};
+ if(e)$('#del').onclick=()=>{const b=$('#del');if(b.dataset.sure){S.fx=S.fx.filter(y=>y.id!==x.id);close();save(['core'])}else{b.dataset.sure=1;b.textContent='Toca otra vez para eliminar'}}})}
 
 /* ---------- vistas ---------- */
 const ICO={a:'<svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/></svg>',c:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>',copy:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg>',edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',eye:'<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',eyeOff:'<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'};
@@ -438,13 +622,14 @@ function render(){
  document.querySelectorAll('.tab').forEach(t=>{if(t.dataset.go===view)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
  const cur=document.querySelector('.tab[aria-current=page]');if(cur)$('#ind').style.transform='translateX('+cur.offsetLeft+'px)';
  const vs=$('#v-'+view);if(vs)vs.classList.toggle('st',A&&!reduced);
+ $('#alertBar').innerHTML=alertsHTML();
  const ib=$('#installBar');ib.innerHTML=showInstall()?'<div class="install"><span>Instálala: en Safari toca <b>Compartir</b> y luego <b>Agregar a inicio</b>.</span><button class="ib" data-act="noInstall" aria-label="Cerrar aviso" style="width:36px;height:36px">×</button></div>':'';
  const tot=S.accounts.reduce((s,a)=>s+conv(a.balance,curOf(a)),0);
  const debt=S.cards.filter(c=>c.kind==='Crédito').reduce((s,c)=>s+conv(c.used,curOf(c)),0);
  const fx={};S.accounts.forEach(a=>{const c=curOf(a);if(c!==mainC())fx[c]=(fx[c]||0)+a.balance});const fxs=Object.entries(fx).map(([c,v])=>fmt(v,c)).join(', ');
  if(view==='inicio'){
   tween($('#total'),tot,A);
-  $('#totalSub').textContent=S.accounts.length+(S.accounts.length===1?' cuenta':' cuentas')+(fxs?' · Incluye '+fxs:'')+(debt?' · Deuda en tarjetas de crédito '+fmt(debt):'');
+  $('#totalSub').textContent=S.accounts.length+(S.accounts.length===1?' cuenta':' cuentas')+(fxs?' · Incluye '+fxs:'')+(loanTotals().owed?' · Te deben '+fmt(loanTotals().owed):'')+(debt?' · Deuda en tarjetas de crédito '+fmt(debt):'');
   fillStack('home');
   const cm=today().slice(0,7),mt=monthTx(cm),out=sum(mt,'out'),pout=sum(monthTx(prevM(cm)),'out');
   $('#mLabel').textContent='Gastos de '+MES[+cm.slice(5)-1];tween($('#mOut'),out,A);
@@ -466,6 +651,7 @@ function render(){
  if(view==='cuentas'){
   tween($('#accTotal'),tot,A);
   $('#accList').innerHTML=S.accounts.length?S.accounts.map((a,i)=>`<button class="row${a.id===flashId?' new':''}" style="--i:${i}" data-acc="${esc(a.id)}"><span class="ico" style="background:${ACCI[a.type]||'#94a3b8'}">${ICO.a}</span><span class="mid"><b>${esc(a.name)}</b><small>${esc([a.bank,a.type,a.last4?'··'+a.last4:''].filter(Boolean).join(' · '))}</small></span><span class="val num">${fmt(a.balance,curOf(a))}<small>${tot>0&&!S.settings.hide?Math.round(conv(a.balance,curOf(a))/tot*100)+'%':''}</small></span></button>`).join(''):'<div class="empty">Agrega tu primera cuenta: Bancolombia, Nequi, Daviplata, efectivo…</div>';
+  renderLoans();
  }
  if(view==='tarjetas'){
   const cr=S.cards.filter(c=>c.kind==='Crédito'),av=cr.reduce((s,c)=>s+conv(c.limit-c.used,curOf(c)),0);
@@ -473,6 +659,7 @@ function render(){
   fillStack('wallet');
   $('#cardList').innerHTML=S.cards.map((c,i)=>{const crd=c.kind==='Crédito';return`<button class="row${c.id===flashId?' new':''}" style="--i:${i+2}" data-card="${esc(c.id)}"><span class="ico" style="background:${esc(c.color)};color:${lum(c.color)<.55?'#fff':'#11140b'}">${ICO.c}</span><span class="mid"><b>${esc(c.name)} ··${esc(c.last4)}</b><small>${esc(c.bank)}${crd&&c.cut?' · Corte '+c.cut:''}${crd&&c.pay?' · Pago '+c.pay:''}</small></span><span class="val num">${fmt(crd?c.limit-c.used:c.balance,curOf(c))}<small>${crd?'disponible':'saldo'}</small></span></button>`}).join('')||'';
  }
+ if(view==='divisas')renderFX(A);
  if(view==='llaves'){
   document.querySelectorAll('[data-kf]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kf===keyF));
   const ks=S.keys.filter(k=>k.owner===keyF);
@@ -632,9 +819,9 @@ function settingsSheet(){open('Ajustes',`<div class="f"><label>Tu nombre<input i
   try{const r=await fetch('https://open.er-api.com/v6/latest/'+mainC());const j=await r.json();if(!j||!j.rates)throw 0;const nr=Object.assign({},S.settings.rates);
    for(const c of Object.keys(CUR))if(c!==mainC()&&j.rates[c])nr[c]=1/j.rates[c];S.settings.rates=nr;S.settings.ratesAt=today();save(['core']);settingsSheet();toast('Tasas actualizadas')}
   catch(e){b.textContent='Actualizar tasas desde internet';toast('Sin conexión a las tasas. Escríbelas a mano')}};
- $('#bk').onclick=()=>copy(JSON.stringify({app:'finanzas',v:1,accounts:S.accounts,cards:S.cards,keys:S.keys,tx:S.tx,settings:S.settings}),'Respaldo copiado');
+ $('#bk').onclick=()=>copy(JSON.stringify({app:'finanzas',v:1,accounts:S.accounts,cards:S.cards,keys:S.keys,tx:S.tx,loans:S.loans,fx:S.fx,settings:S.settings}),'Respaldo copiado');
  $('#rs').onclick=()=>{try{const o=JSON.parse($('#f-bk').value);if(o.app!=='finanzas'||!Array.isArray(o.tx))throw 0;const old=new Set(S.tx.map(t=>'tx-'+ymOf(t.date)));
-  Object.assign(S,blank(),{accounts:o.accounts||[],cards:o.cards||[],keys:o.keys||[],tx:o.tx,settings:Object.assign(blank().settings,o.settings),du:S.du});
+  Object.assign(S,blank(),{accounts:o.accounts||[],cards:o.cards||[],keys:o.keys||[],tx:o.tx,loans:o.loans||[],fx:o.fx||[],settings:Object.assign(blank().settings,o.settings),du:S.du});
   S.tx.forEach(t=>old.add('tx-'+ymOf(t.date)));close();save(['core',...old]);toast('Respaldo restaurado')}catch(e){toast('Ese texto no es un respaldo válido')}};
  $('#wipe').onclick=()=>{const b=$('#wipe');if(b.dataset.sure){const old=new Set(S.tx.map(t=>'tx-'+ymOf(t.date)));const du=S.du;S=blank();S.du=du;close();save(['core',...old]);toast('Datos borrados')}else{b.dataset.sure=1;b.textContent='Toca otra vez: se borra todo'}}})}
 
@@ -652,6 +839,12 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button,[data-t
  if(d.scard){const st=b.closest('.stack');if(st&&!st.classList.contains('open')&&S.cards.length>1)return setStack(st.dataset.st,true);return cardForm(card(d.scard))}
  if(d.key)return keyForm(S.keys.find(k=>k.id===d.key));
  if(d.copy){const k=S.keys.find(x=>x.id===d.copy);if(k){copy(k.value,'Llave copiada');const old=b.innerHTML;b.classList.add('ok');b.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';setTimeout(()=>{b.classList.remove('ok');b.innerHTML=old},1300)}return}
+ if(d.fx){if(fxCur!==d.fx)anim=true;fxCur=d.fx;return render()}
+ if(d.fxd){fxDays=+d.fxd;anim=true;return render()}
+ if(d.loan)return loanSheet(S.loans.find(l=>l.id===d.loan));
+ if(d.pos)return posForm(S.fx.find(x=>x.id===d.pos));
+ if(d.act==='loan')return loanForm();
+ if(d.act==='fxbuy')return posForm();
  if(d.kf){if(keyF!==d.kf)anim=true;keyF=d.kf;return render()}
  switch(d.act){
   case'close':return close();
@@ -668,12 +861,12 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button,[data-t
 sheet.addEventListener('click',e=>{if(e.target===sheet)close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.classList.contains('on'))close()});
 $('#q').addEventListener('input',e=>{q=e.target.value;render()});
-const fromHash=()=>{const h=location.hash.slice(1);if(['inicio','movimientos','cuentas','tarjetas','llaves'].includes(h)&&h!==view){view=h;anim=true;render()}};
+const fromHash=()=>{const h=location.hash.slice(1);if(['inicio','movimientos','cuentas','tarjetas','llaves','divisas'].includes(h)&&h!==view){view=h;anim=true;render()}};
 addEventListener('hashchange',fromHash);
-const h0=location.hash.slice(1);if(['inicio','movimientos','cuentas','tarjetas','llaves'].includes(h0))view=h0;
+const h0=location.hash.slice(1);if(['inicio','movimientos','cuentas','tarjetas','llaves','divisas'].includes(h0))view=h0;
 const hosted=!/claude/i.test(location.hostname)&&location.protocol==='https:';
 function showInstall(){const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);const sa=navigator.standalone||matchMedia('(display-mode: standalone)').matches;let x=false;try{x=localStorage.getItem(K+'-noinstall')==='1'}catch(e){}return hosted&&ios&&!sa&&!x}
-const VERSION='6';
+const VERSION='7';
 if(hosted&&'serviceWorker' in navigator){try{
  const had=!!navigator.serviceWorker.controller;let reloaded=false;
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!sheet.classList.contains('on')){reloaded=true;location.reload()}});
@@ -685,6 +878,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 addEventListener('resize',()=>{const cur=document.querySelector('.tab[aria-current=page]');if(cur)$('#ind').style.transform='translateX('+cur.offsetLeft+'px)'});
 render();
 initSync();
+loadFX();
 }
 </script>
 </body>
